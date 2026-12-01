@@ -1,0 +1,215 @@
+<div class="results-page-container">
+  <!-- Page Header -->
+  <div class="page-header-row">
+    <div>
+      <h2>Inspection History & Records</h2>
+      <p class="text-secondary">Comprehensive log of optical inspections stored in PostgreSQL database.</p>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-secondary" (click)="refresh()">
+        <span>↻ Refresh</span>
+      </button>
+      <a routerLink="/live-inspection" class="btn btn-primary">
+        <span>◉ New Inspection</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- Search & Filter Bar Card -->
+  <div class="fg-card filter-card">
+    <div class="filter-row">
+      <!-- Search Input -->
+      <div class="filter-item search-box">
+        <label class="filter-label">Search Record</label>
+        <input 
+          type="text" 
+          class="form-control" 
+          placeholder="Search by ID, Batch, or Defect..."
+          [(ngModel)]="searchTerm"
+          (input)="onFilterChange()"
+        />
+      </div>
+
+      <!-- Status Filter -->
+      <div class="filter-item">
+        <label class="filter-label">Status</label>
+        <select class="form-select" [(ngModel)]="statusFilter" (change)="onFilterChange()">
+          <option value="ALL">All Statuses</option>
+          <option value="GOOD">Good / Approved</option>
+          <option value="DEFECTIVE">Defective</option>
+          <option value="NEEDS REVIEW">Needs Review</option>
+        </select>
+      </div>
+
+      <!-- Fabric Filter -->
+      <div class="filter-item">
+        <label class="filter-label">Fabric Material</label>
+        <select class="form-select" [(ngModel)]="fabricFilter" (change)="onFilterChange()">
+          <option value="ALL">All Fabrics</option>
+          <option *ngFor="let ft of fabricTypes" [value]="ft">{{ft}}</option>
+        </select>
+      </div>
+
+      <!-- Sort Filter -->
+      <div class="filter-item">
+        <label class="filter-label">Sort Order</label>
+        <select class="form-select" [(ngModel)]="sortBy" (change)="onFilterChange()">
+          <option value="NEWEST">Date: Newest First</option>
+          <option value="OLDEST">Date: Oldest First</option>
+          <option value="QUALITY_HIGH">Quality: High to Low</option>
+          <option value="QUALITY_LOW">Quality: Low to High</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading State -->
+  <div *ngIf="loading" class="state-container">
+    <div class="spinner"></div>
+    <h3 class="state-title">Loading inspection logs...</h3>
+    <p class="state-description">Querying database for inspection records.</p>
+  </div>
+
+  <!-- Error State -->
+  <div *ngIf="!loading && error" class="state-container">
+    <div class="state-icon" style="color: #ef4444;">⚠</div>
+    <h3 class="state-title">Failed to Load Inspections</h3>
+    <p class="state-description">{{error}}</p>
+    <button class="btn btn-secondary" (click)="refresh()">Try Again</button>
+  </div>
+
+  <!-- Empty State when 0 total records -->
+  <div *ngIf="!loading && !error && allInspections.length === 0" class="fg-card">
+    <div class="state-container">
+      <div class="state-icon">▣</div>
+      <h3 class="state-title">No Inspections in Database</h3>
+      <p class="state-description">There are currently no fabric inspection records saved. Start an inspection to generate data.</p>
+      <a routerLink="/live-inspection" class="btn btn-primary">
+        <span>◉ Start First Inspection</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- Empty State when filters yield 0 results -->
+  <div *ngIf="!loading && !error && allInspections.length > 0 && filteredInspections.length === 0" class="fg-card">
+    <div class="state-container">
+      <div class="state-icon">🔍</div>
+      <h3 class="state-title">No Matching Inspections</h3>
+      <p class="state-description">No records match your search criteria or active filters. Try adjusting your query.</p>
+      <button class="btn btn-secondary" (click)="searchTerm=''; statusFilter='ALL'; fabricFilter='ALL'; onFilterChange()">
+        Clear All Filters
+      </button>
+    </div>
+  </div>
+
+  <!-- Table Card when records exist -->
+  <div *ngIf="!loading && !error && filteredInspections.length > 0" class="fg-card">
+    <div class="table-card-header">
+      <span class="count-badge">Showing {{filteredInspections.length}} of {{allInspections.length}} inspections</span>
+    </div>
+
+    <div class="table-container" style="border: none; border-radius: 0;">
+      <table class="modern-table">
+        <thead>
+          <tr>
+            <th>Specimen</th>
+            <th>Inspection ID</th>
+            <th>Batch ID</th>
+            <th>Fabric Material</th>
+            <th>Defect Classification</th>
+            <th>Confidence</th>
+            <th>Quality Index</th>
+            <th>Status</th>
+            <th>Timestamp</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let insp of filteredInspections">
+            <!-- Specimen Thumbnail -->
+            <td>
+              <div class="table-thumb-wrap">
+                <img [src]="getImageUrl(insp)" alt="Specimen Thumbnail" class="table-thumb" />
+              </div>
+            </td>
+            
+            <!-- Inspection ID -->
+            <td>
+              <a [routerLink]="['/inspection-details', insp.inspection_id]" class="insp-id-link font-mono">
+                {{insp.inspection_id}}
+              </a>
+            </td>
+
+            <!-- Batch ID -->
+            <td>
+              <span class="font-mono">{{insp.batch_id}}</span>
+            </td>
+
+            <!-- Fabric Info -->
+            <td>
+              <strong>{{insp.fabric_type}}</strong>
+              <small *ngIf="insp.fabric_color" class="color-tag"> &bull; {{insp.fabric_color}}</small>
+            </td>
+
+            <!-- Defect -->
+            <td>
+              <span [style.fontWeight]="insp.defect_type !== 'NONE' ? '700' : '500'"
+                    [style.color]="insp.defect_type !== 'NONE' ? '#dc2626' : 'inherit'">
+                {{insp.defect_type}}
+              </span>
+            </td>
+
+            <!-- Confidence -->
+            <td>
+              <span [style.color]="insp.confidence < 85 ? '#b45309' : 'inherit'" [style.fontWeight]="insp.confidence < 85 ? '700' : 'normal'">
+                {{insp.confidence}}%
+              </span>
+            </td>
+
+            <!-- Quality Score -->
+            <td>
+              <div class="table-quality-cell">
+                <span class="quality-val" [style.color]="getQualityColor(insp.quality_score)">
+                  {{insp.quality_score}}%
+                </span>
+                <div class="mini-bar-wrap">
+                  <div class="mini-bar-fill" 
+                       [style.width.%]="insp.quality_score" 
+                       [style.background]="getQualityColor(insp.quality_score)">
+                  </div>
+                </div>
+              </div>
+            </td>
+
+            <!-- Status Badge -->
+            <td>
+              <span class="badge" [ngClass]="getStatusBadgeClass(insp.status)">
+                <span class="badge-dot"></span>
+                <span>{{insp.status}}</span>
+              </span>
+            </td>
+
+            <!-- Date -->
+            <td>
+              <span class="date-text">
+                {{insp.created_at ? (insp.created_at | date:'short') : 'N/A'}}
+              </span>
+            </td>
+
+            <!-- Actions -->
+            <td>
+              <div class="actions-group">
+                <button class="btn btn-sm btn-secondary" (click)="viewDetails(insp.inspection_id)">
+                  View
+                </button>
+                <button class="btn btn-sm btn-outline" (click)="goToReview(insp.inspection_id)">
+                  Review
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

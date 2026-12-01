@@ -1,0 +1,102 @@
+
+# ==========================================
+# FabricGuardAI - Git Ignore
+# ==========================================
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+!.env.template
+*.pem
+*.key
+secrets/
+credentials/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Python virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Python packaging
+build/
+dist/
+*.egg-info/
+
+# Node.js / React / Angular
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+frontend/.vite/
+*.tsbuildinfo
+
+# Large datasets - keep locally
+dataset/
+datasets/
+
+# YOLO training outputs
+runs/
+wandb/
+
+# Model checkpoints and generated weights
+# Keep yolo11n.pt tracked; ignore other generated weights
+*.onnx
+*.engine
+*.tflite
+*.h5
+*.pth
+best.pt
+last.pt
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+temp/
+tmp/
+
+# Database files
+*.sqlite
+*.sqlite3
+*.db
+
+# IDE settings
+.idea/
+.vscode/
+*.iml
+*.swp
+*.swo
+
+# OS generated files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Docker overrides
+docker-compose.override.yml
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Test and coverage reports
+coverage/
+test-results/
+# Angular generated cache
+.angular/
+frontend/.angular/
+
+# Runtime uploaded images
+backend/app/uploads/*
+!backend/app/uploads/.gitkeep

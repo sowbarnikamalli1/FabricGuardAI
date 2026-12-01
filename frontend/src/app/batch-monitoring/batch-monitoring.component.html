@@ -1,0 +1,174 @@
+<div class="batch-page-container">
+  <!-- Header -->
+  <div class="page-header-row">
+    <div>
+      <h2>Batch Monitoring & Control</h2>
+      <p class="text-secondary">Aggregate defect metrics and pass rates grouped by production batch code.</p>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-secondary" (click)="refresh()">
+        <span>↻ Refresh Batches</span>
+      </button>
+      <a routerLink="/live-inspection" class="btn btn-primary">
+        <span>◉ Inspect for Batch</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- Loading State -->
+  <div *ngIf="loading" class="state-container">
+    <div class="spinner"></div>
+    <h3 class="state-title">Loading batch telemetry...</h3>
+    <p class="state-description">Compiling database inspections by batch identifiers.</p>
+  </div>
+
+  <!-- Error State -->
+  <div *ngIf="!loading && error" class="state-container">
+    <div class="state-icon" style="color: #ef4444;">⚠</div>
+    <h3 class="state-title">Failed to Load Batches</h3>
+    <p class="state-description">{{error}}</p>
+    <button class="btn btn-secondary" (click)="refresh()">Retry</button>
+  </div>
+
+  <!-- Empty State when no batches -->
+  <div *ngIf="!loading && !error && batches.length === 0" class="fg-card">
+    <div class="state-container">
+      <div class="state-icon">▤</div>
+      <h3 class="state-title">No Active Batches</h3>
+      <p class="state-description">No batches have been created yet. When you perform live inspections with a batch code, batches are tracked automatically here.</p>
+      <a routerLink="/live-inspection" class="btn btn-primary">
+        <span>◉ Start First Inspection</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- Content when batches exist -->
+  <div *ngIf="!loading && !error && batches.length > 0" class="batch-layout-grid">
+    <!-- Left Column: Batches Cards / List -->
+    <div class="batch-list-column">
+      <div class="column-header">
+        <strong>Active Production Batches ({{batches.length}})</strong>
+      </div>
+
+      <div class="batches-cards-stack">
+        <div 
+          *ngFor="let b of batches" 
+          class="fg-card batch-card-item"
+          [class.selected]="selectedBatch?.batch_id === b.batch_id"
+          (click)="selectBatch(b)"
+        >
+          <div class="batch-card-top">
+            <div>
+              <span class="batch-tag">BATCH CODE</span>
+              <h4 class="batch-code font-mono">{{b.batch_id}}</h4>
+            </div>
+            <span class="badge" [ngClass]="b.quality_rate >= 85 ? 'badge-good' : (b.quality_rate >= 70 ? 'badge-warning' : 'badge-defective')">
+              <span class="badge-dot"></span>
+              <span>{{b.quality_rate}}% Quality</span>
+            </span>
+          </div>
+
+          <div class="batch-stats-row">
+            <div class="mini-stat">
+              <span>Fabric:</span>
+              <strong>{{b.fabric_type}}</strong>
+            </div>
+            <div class="mini-stat">
+              <span>Inspected:</span>
+              <strong>{{b.inspected}}</strong>
+            </div>
+            <div class="mini-stat">
+              <span>Good:</span>
+              <strong style="color: var(--brand-600);">{{b.good}}</strong>
+            </div>
+            <div class="mini-stat">
+              <span>Defective:</span>
+              <strong [style.color]="b.defective > 0 ? '#dc2626' : 'inherit'">{{b.defective}}</strong>
+            </div>
+          </div>
+
+          <!-- Quality Progress Bar -->
+          <div class="quality-meter" style="margin-top: 10px;">
+            <div class="quality-progress-bar">
+              <div 
+                class="quality-progress-fill" 
+                [style.width.%]="b.quality_rate"
+                [style.background]="getQualityColor(b.quality_rate)">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Column: Inspections for Selected Batch -->
+    <div class="batch-details-column">
+      <div class="fg-card" *ngIf="selectedBatch">
+        <div class="fg-card-header">
+          <div>
+            <span class="detail-tag">BATCH INSPECTION LOG</span>
+            <h3 class="fg-card-title font-mono">{{selectedBatch.batch_id}} &bull; Inspections</h3>
+          </div>
+          <span class="badge badge-neutral">{{batchInspections.length}} records</span>
+        </div>
+
+        <div class="fg-card-body">
+          <div *ngIf="loadingInspections" class="state-container" style="padding: 24px;">
+            <div class="spinner"></div>
+            <p>Loading inspections for batch...</p>
+          </div>
+
+          <div *ngIf="!loadingInspections && batchInspections.length === 0" class="state-container" style="padding: 24px;">
+            <p class="state-description">No inspections found for this batch.</p>
+          </div>
+
+          <div *ngIf="!loadingInspections && batchInspections.length > 0" class="table-container" style="border: none;">
+            <table class="modern-table">
+              <thead>
+                <tr>
+                  <th>Inspection ID</th>
+                  <th>Fabric</th>
+                  <th>Defect</th>
+                  <th>Confidence</th>
+                  <th>Quality</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let insp of batchInspections">
+                  <td>
+                    <strong class="font-mono">{{insp.inspection_id}}</strong>
+                  </td>
+                  <td>{{insp.fabric_type}} ({{insp.fabric_color || 'Standard'}})</td>
+                  <td>
+                    <span [style.color]="insp.defect_type !== 'NONE' ? '#dc2626' : 'inherit'" [style.fontWeight]="insp.defect_type !== 'NONE' ? '700' : 'normal'">
+                      {{insp.defect_type}}
+                    </span>
+                  </td>
+                  <td>{{insp.confidence}}%</td>
+                  <td>
+                    <span [style.color]="getQualityColor(insp.quality_score)" style="font-weight: 700;">
+                      {{insp.quality_score}}%
+                    </span>
+                  </td>
+                  <td>
+                    <span class="badge" [ngClass]="getStatusBadgeClass(insp.status)">
+                      <span class="badge-dot"></span>
+                      <span>{{insp.status}}</span>
+                    </span>
+                  </td>
+                  <td>
+                    <button class="btn btn-sm btn-secondary" (click)="viewInspection(insp.inspection_id)">
+                      View Details
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

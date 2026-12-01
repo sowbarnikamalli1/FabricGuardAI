@@ -1,0 +1,271 @@
+<div class="live-inspection-container">
+  <!-- Page Header -->
+  <div class="page-header-row">
+    <div>
+      <h2>Live Fabric Quality Inspection</h2>
+      <p class="text-secondary">Upload a fabric image for real-time AI defect classification and quality scoring.</p>
+    </div>
+    <div class="header-badges">
+      <span class="badge badge-neutral">FastAPI · OpenCV · YOLO</span>
+    </div>
+  </div>
+
+  <div class="inspection-layout-grid">
+    <!-- Form Panel -->
+    <div class="fg-card form-panel">
+      <div class="fg-card-header">
+        <h3 class="fg-card-title">
+          <span>Inspection Parameters</span>
+        </h3>
+        <button type="button" class="btn btn-sm btn-secondary" (click)="resetForm()">Reset Form</button>
+      </div>
+
+      <div class="fg-card-body">
+        <form (ngSubmit)="submit()">
+          <!-- Batch ID -->
+          <div class="form-group">
+            <label class="form-label" for="batchId">
+              Batch Identification Code <span class="text-danger">*</span>
+            </label>
+            <input 
+              type="text" 
+              id="batchId" 
+              name="batchId" 
+              class="form-control" 
+              [(ngModel)]="batchId" 
+              placeholder="e.g. BATCH-001 or ROLL-204"
+              required 
+            />
+            <small class="form-help">Groups fabric rolls for batch consistency tracking.</small>
+          </div>
+
+          <!-- Fabric Type & Color in 2 columns -->
+          <div class="form-row-2col">
+            <div class="form-group">
+              <label class="form-label" for="fabricType">
+                Fabric Material Type <span class="text-danger">*</span>
+              </label>
+              <select id="fabricType" name="fabricType" class="form-select" [(ngModel)]="fabricType" required>
+                <option *ngFor="let ft of fabricTypes" [value]="ft">{{ft}}</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="fabricColor">Fabric Base Color</label>
+              <select id="fabricColor" name="fabricColor" class="form-select" [(ngModel)]="fabricColor">
+                <option *ngFor="let fc of fabricColors" [value]="fc">{{fc}}</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Drag and Drop Image Zone -->
+          <div class="form-group">
+            <label class="form-label">
+              Fabric Optical Specimen Image <span class="text-danger">*</span>
+            </label>
+
+            <!-- Dropzone when no file selected -->
+            <div 
+              *ngIf="!previewUrl"
+              class="dropzone-box" 
+              [class.drag-over]="isDragOver"
+              (dragover)="onDragOver($event)"
+              (dragleave)="onDragLeave($event)"
+              (drop)="onDrop($event)"
+            >
+              <div class="dropzone-icon">📷</div>
+              <h4>Drag & drop fabric image here</h4>
+              <p>Supports JPG, PNG (up to 10 MB)</p>
+              
+              <div class="dropzone-actions">
+                <label class="btn btn-secondary btn-sm browse-label">
+                  <span>Browse Specimen Image</span>
+                  <input type="file" (change)="onFileSelected($event)" accept="image/png, image/jpeg, image/jpg" style="display: none;" />
+                </label>
+              </div>
+            </div>
+
+            <!-- Image Preview when file selected -->
+            <div *ngIf="previewUrl" class="image-preview-card">
+              <div class="preview-media">
+                <img [src]="previewUrl" alt="Specimen Preview" />
+              </div>
+              <div class="preview-info">
+                <div class="preview-filename">{{selectedFile?.name}}</div>
+                <div class="preview-size">{{((selectedFile?.size || 0) / 1024).toFixed(1)}} KB</div>
+                <button type="button" class="btn btn-sm btn-danger remove-btn" (click)="removeFile()">
+                  Remove Specimen
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Error Alert Banner -->
+          <div *ngIf="errorMsg" class="alert-box error">
+            <span class="alert-icon">⚠</span>
+            <div class="alert-text">
+              <strong>Inspection Error:</strong> {{errorMsg}}
+            </div>
+          </div>
+
+          <!-- Submit Buttons -->
+          <div class="form-actions-row">
+            <button 
+              type="submit" 
+              class="btn btn-primary btn-lg submit-btn" 
+              [disabled]="loading || !selectedFile"
+            >
+              <span *ngIf="!loading">◉ Inspect Fabric Specimen</span>
+              <span *ngIf="loading && uploading">Uploading Specimen Image...</span>
+              <span *ngIf="loading && processing">Analyzing Texture & Defect Classes...</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Right Side: Inspection Result Presentation Panel -->
+    <div class="result-presentation-panel">
+      <!-- Waiting state before inspection -->
+      <div *ngIf="!loading && !result" class="fg-card waiting-card">
+        <div class="state-container">
+          <div class="state-icon">🔬</div>
+          <h3 class="state-title">Awaiting Inspection</h3>
+          <p class="state-description">
+            Fill in the fabric parameters on the left and upload a high-resolution image to trigger real-time AI optical inspection.
+          </p>
+          <div class="quick-hints">
+            <div class="hint-item">✓ Fast sub-second classification</div>
+            <div class="hint-item">✓ Automated defect localization</div>
+            <div class="hint-item">✓ Quality scoring & database logging</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Loading State during inspection -->
+      <div *ngIf="loading" class="fg-card loading-card">
+        <div class="state-container">
+          <div class="spinner"></div>
+          <h3 class="state-title" *ngIf="uploading">Uploading Specimen Data...</h3>
+          <h3 class="state-title" *ngIf="processing">AI Defect Detection in Progress...</h3>
+          <p class="state-description">
+            Processing pixel intensities, running optical texture checks, and computing quality indexing score.
+          </p>
+        </div>
+      </div>
+
+      <!-- Polished Result Card (Part 8) -->
+      <div *ngIf="!loading && result" class="fg-card result-card" [ngClass]="'status-' + result.status.toLowerCase().replace(' ', '-')">
+        <div class="fg-card-header result-header">
+          <div>
+            <span class="result-tag">INSPECTION RESULT</span>
+            <h3 class="result-id">{{result.inspection_id}}</h3>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <!-- Inference Mode Badge -->
+            <span class="inf-mode-badge" [class.live-mode]="result.inference_mode === 'real'" [class.demo-mode]="result.inference_mode !== 'real'">
+              {{ result.inference_mode === 'real' ? '🟢 LIVE MODEL' : '🟡 DEMO MODE — SIMULATED RESULTS' }}
+            </span>
+            <span class="badge" [ngClass]="getStatusBadgeClass(result.status)">
+              <span class="badge-dot"></span>
+              <span>{{result.status}}</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="fg-card-body result-body">
+          <!-- Specimen Image Display with Detected Bounding Boxes -->
+          <div class="result-image-wrapper" style="position: relative; overflow: hidden; border-radius: var(--radius-md);">
+            <img [src]="getImageUrl(result)" alt="Inspected Fabric" class="result-image" style="width: 100%; display: block;" />
+            <div *ngFor="let det of result.detections" class="detection-bbox"
+                 [style.left.%]="det.bbox_norm[0] * 100"
+                 [style.top.%]="det.bbox_norm[1] * 100"
+                 [style.width.%]="(det.bbox_norm[2] - det.bbox_norm[0]) * 100"
+                 [style.height.%]="(det.bbox_norm[3] - det.bbox_norm[1]) * 100">
+              <span class="bbox-tag">{{det.class | uppercase}} {{det.confidence * 100 | number:'1.0-0'}}%</span>
+            </div>
+            <div class="defect-badge-overlay" *ngIf="result.defect_type !== 'NONE'">
+              <span>FLAW: {{result.defect_type}}</span>
+            </div>
+          </div>
+
+          <!-- Quality Score Meter Display -->
+          <div class="quality-display-box">
+            <div class="quality-score-top">
+              <div>
+                <span class="quality-label">Fabric Quality Index</span>
+                <div class="quality-number" [style.color]="result.quality_score >= 85 ? 'var(--brand-600)' : (result.quality_score >= 70 ? 'var(--status-warning)' : 'var(--status-defective)')">
+                  {{result.quality_score}}%
+                </div>
+              </div>
+              <div class="quality-rating-text" [ngClass]="getQualityRating(result.quality_score).class">
+                {{getQualityRating(result.quality_score).text}}
+              </div>
+            </div>
+
+            <div class="quality-meter" style="margin-top: 10px;">
+              <div class="quality-progress-bar">
+                <div 
+                  class="quality-progress-fill" 
+                  [style.width.%]="result.quality_score"
+                  [style.background]="result.quality_score >= 85 ? 'var(--brand-500)' : (result.quality_score >= 70 ? 'var(--status-warning)' : 'var(--status-defective)')">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Low Confidence Warning Banner -->
+          <div *ngIf="result.confidence < 85 || result.status === 'NEEDS REVIEW'" class="review-recommended-alert">
+            <span class="alert-icon">⚠</span>
+            <div class="alert-text">
+              <strong>Human review recommended:</strong> Confidence score ({{result.confidence}}%) falls below automated pass threshold. Please verify in the Review Center.
+            </div>
+          </div>
+
+          <!-- Metadata Spec Grid -->
+          <div class="specs-grid">
+            <div class="spec-cell">
+              <span class="spec-label">Batch ID</span>
+              <strong class="spec-val font-mono">{{result.batch_id}}</strong>
+            </div>
+            <div class="spec-cell">
+              <span class="spec-label">Fabric Material</span>
+              <strong class="spec-val">{{result.fabric_type}}</strong>
+            </div>
+            <div class="spec-cell">
+              <span class="spec-label">Fabric Color</span>
+              <strong class="spec-val">{{result.fabric_color || 'Standard'}}</strong>
+            </div>
+            <div class="spec-cell">
+              <span class="spec-label">Classification Defect</span>
+              <strong class="spec-val" [style.color]="result.defect_type !== 'NONE' ? '#dc2626' : 'inherit'">
+                {{result.defect_type}}
+              </strong>
+            </div>
+            <div class="spec-cell">
+              <span class="spec-label">Confidence</span>
+              <strong class="spec-val">{{result.confidence}}%</strong>
+            </div>
+            <div class="spec-cell">
+              <span class="spec-label">Timestamp</span>
+              <strong class="spec-val text-muted">{{result.created_at ? (result.created_at | date:'mediumTime') : 'Just now'}}</strong>
+            </div>
+          </div>
+
+          <!-- Result Actions -->
+          <div class="result-actions-row">
+            <button class="btn btn-primary" (click)="goToDetails()">
+              View Complete Details &rarr;
+            </button>
+            <button class="btn btn-secondary" (click)="goToReview()">
+              Send to Review Center
+            </button>
+            <button class="btn btn-outline" (click)="inspectAnother()">
+              Inspect Another
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

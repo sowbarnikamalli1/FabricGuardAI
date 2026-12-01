@@ -1,0 +1,3 @@
+import {Component,inject} from '@angular/core';import {ActivatedRoute} from '@angular/router';
+@Component({selector:'app-page',standalone:true,template:`<section class="page"><header><div><small>FABRICGUARD AI</small><h1>{{title}}</h1><p>Module ready for full implementation.</p></div><span class="avatar">FG</span></header><article class="empty"><div>◫</div><h2>{{title}}</h2><p>This section is connected to the application routing. The next step is to add its full workflow and API.</p><span>UI + API READY</span></article></section>`})
+export class PageComponent{title='';constructor(){inject(ActivatedRoute).data.subscribe(d=>this.title=d['title']);}}
